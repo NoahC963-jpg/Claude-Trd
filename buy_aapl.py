@@ -2,8 +2,8 @@ import urllib.request
 import urllib.error
 import json
 
-API_KEY    = "PKV255IZDENWLDO7D5T3POBEPN"
-API_SECRET = "V3sK3jodQK6xy7EovGZQjWUbbdoRYyt2KzR4XcLhoMWxB"
+API_KEY    = "PKPQFWPQP22ODG45WO33552HUR"
+API_SECRET = "BmvPvAVjFwWeqzHULNqHpCcfdP5frNjxdRcrRcRFDkBp"
 BASE_URL   = "https://paper-api.alpaca.markets/v2"
 
 def place_order(symbol, qty, side="buy", order_type="market", tif="day"):
