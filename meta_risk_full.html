@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Meta Risk Report — Full</title>
+
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+
+<style>
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #08090d;
+  color: #e6e6e6;
+  font-family: 'DM Sans', sans-serif;
+}
+
+.container {
+  padding: 40px 30px;
+  max-width: 1200px;
+  margin: auto;
+}
+
+h1 {
+  font-size: 2rem;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.subtitle {
+  color: #666;
+  font-size: 0.85rem;
+  font-family: 'JetBrains Mono', monospace;
+  margin-bottom: 28px;
+}
+
+h2 {
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: #aaa;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin: 36px 0 14px;
+  border-bottom: 1px solid #1e2030;
+  padding-bottom: 8px;
+}
+
+h3 { margin: 0 0 8px; font-size: 1rem; }
+
+/* ── KPI Strip ────────────────────────────────── */
+.kpi-strip {
+  display: flex;
+  gap: 16px;
+  margin: 20px 0;
+  flex-wrap: wrap;
+}
+
+.kpi {
+  background: #11131a;
+  padding: 14px 18px;
+  border-radius: 10px;
+  flex: 1;
+  min-width: 120px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.9rem;
+}
+
+.kpi small {
+  display: block;
+  color: #555;
+  font-size: 0.7rem;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* ── Colors ───────────────────────────────────── */
+.green { color: #00ff9c; }
+.red   { color: #ff4d4d; }
+.amber { color: #ffc857; }
+
+/* ── Gauge + Chart row ────────────────────────── */
+.gauge-chart-row {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.gauge-wrap {
+  background: #11131a;
+  border-radius: 12px;
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 200px;
+}
+
+.gauge-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.75rem;
+  color: #555;
+  margin-top: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.chart-wrap {
+  background: #11131a;
+  border-radius: 12px;
+  padding: 16px 20px;
+  flex: 1;
+  min-width: 280px;
+}
+
+.chart-title {
+  font-size: 0.75rem;
+  color: #555;
+  font-family: 'JetBrains Mono', monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 8px;
+}
+
+/* ── 3-col grid ───────────────────────────────── */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-top: 4px;
+}
+
+@media (max-width: 700px) {
+  .grid { grid-template-columns: 1fr; }
+  .gauge-chart-row { flex-direction: column; }
+}
+
+.card {
+  background: #11131a;
+  padding: 20px;
+  border-radius: 12px;
+}
+
+/* ── Score Breakdown ──────────────────────────── */
+.score-block {
+  background: #11131a;
+  border-radius: 12px;
+  padding: 20px;
+  margin-top: 4px;
+}
+
+.score-row {
+  margin-bottom: 14px;
+}
+
+.score-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  margin-bottom: 6px;
+  color: #bbb;
+}
+
+.score-bar {
+  height: 8px;
+  background: #1e2030;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.score-fill {
+  height: 100%;
+  background: #00ff9c;
+  border-radius: 10px;
+}
+
+/* ── Quarterly Table ──────────────────────────── */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+th {
+  text-align: left;
+  padding: 10px 12px;
+  color: #555;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  border-bottom: 1px solid #1e2030;
+}
+
+td {
+  padding: 12px 12px;
+  border-bottom: 1px solid #1a1c25;
+}
+
+tr:last-child td { border-bottom: none; }
+
+/* ── Catalysts / Risks ────────────────────────── */
+.col {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.box {
+  flex: 1;
+  min-width: 200px;
+  background: #11131a;
+  padding: 20px;
+  border-radius: 12px;
+}
+
+.box ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: #ccc;
+  font-size: 0.9rem;
+  line-height: 1.8;
+}
+
+/* ── Verdict Bar ──────────────────────────────── */
+.verdict-bar-wrap {
+  background: #1e2030;
+  border-radius: 10px;
+  height: 10px;
+  overflow: hidden;
+  margin: 8px 0 14px;
+}
+
+.verdict-bar-fill {
+  width: 70%;
+  height: 100%;
+  background: #00ff9c;
+  border-radius: 10px;
+}
+
+.verdict-text {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.95rem;
+  color: #00ff9c;
+}
+
+/* ── Button ───────────────────────────────────── */
+.btn-row {
+  margin-top: 32px;
+}
+
+button {
+  padding: 10px 22px;
+  background: #00ff9c;
+  color: #08090d;
+  border: none;
+  border-radius: 8px;
+  font-family: 'DM Sans', sans-serif;
+  font-weight: 600;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+
+button:hover { opacity: 0.85; }
+
+/* ── Divider ──────────────────────────────────── */
+.divider {
+  border: none;
+  border-top: 1px solid #1e2030;
+  margin: 40px 0 0;
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+  <!-- Header -->
+  <h1>Meta Risk Report</h1>
+  <div class="subtitle">META · As of Q4 2025 · Generated 2026-04-13</div>
+
+  <!-- ── Section 1: Portfolio Snapshot ── -->
+  <h2>Portfolio Snapshot</h2>
+  <div class="kpi-strip">
+    <div class="kpi"><small>Price</small>$622</div>
+    <div class="kpi green"><small>YTD Return</small>+7%</div>
+    <div class="kpi"><small>Portfolio Value</small>€10,000</div>
+    <div class="kpi"><small>Shares Held</small>~14</div>
+  </div>
+
+  <!-- ── Section 2: Risk Gauge + Price Chart ── -->
+  <h2>Risk Overview</h2>
+  <div class="gauge-chart-row">
+
+    <div class="gauge-wrap">
+      <svg width="180" height="110" viewBox="0 0 200 120">
+        <!-- Background arc -->
+        <path d="M10,100 A90,90 0 0,1 190,100" stroke="#1e2030" stroke-width="16" fill="none"/>
+        <!-- Risk fill arc (amber = moderate) -->
+        <path d="M10,100 A90,90 0 0,1 140,40" stroke="#ffc857" stroke-width="16" fill="none" stroke-linecap="round"/>
+        <!-- Score label -->
+        <text x="100" y="98" font-size="28" fill="#fff" text-anchor="middle" font-family="JetBrains Mono, monospace" font-weight="600">62</text>
+        <text x="100" y="114" font-size="10" fill="#555" text-anchor="middle" font-family="JetBrains Mono, monospace">/ 100</text>
+      </svg>
+      <div class="gauge-label amber">Moderate Risk</div>
+    </div>
+
+    <div class="chart-wrap">
+      <div class="chart-title">Price Trend (6-Month)</div>
+      <svg width="100%" height="160" viewBox="0 0 500 160" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="chartGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#00ff9c" stop-opacity="0.15"/>
+            <stop offset="100%" stop-color="#00ff9c" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <!-- Area fill -->
+        <polygon fill="url(#chartGrad)"
+          points="0,150 0,140 100,120 200,130 300,80 400,110 500,70 500,150"/>
+        <!-- Line -->
+        <polyline fill="none" stroke="#00ff9c" stroke-width="2.5" stroke-linejoin="round"
+          points="0,140 100,120 200,130 300,80 400,110 500,70"/>
+        <!-- Notable point -->
+        <circle cx="300" cy="80" r="5" fill="#ff4d4d"/>
+        <text x="308" y="76" font-size="10" fill="#ff4d4d" font-family="JetBrains Mono, monospace">Capex spike</text>
+      </svg>
+    </div>
+
+  </div>
+
+  <!-- ── Section 3: Fundamentals ── -->
+  <h2>Fundamentals</h2>
+  <div class="kpi-strip">
+    <div class="kpi"><small>Annual Revenue</small>$201B</div>
+    <div class="kpi green"><small>Earnings</small>EPS Beat</div>
+    <div class="kpi amber"><small>Capex</small>High</div>
+    <div class="kpi green"><small>Theme</small>AI Growth</div>
+  </div>
+
+  <!-- ── Section 4: Risk Cards ── -->
+  <h2>Risk Dimensions</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Valuation</h3>
+      <p class="amber" style="margin:0">Premium pricing — P/E elevated vs peers</p>
+    </div>
+    <div class="card">
+      <h3>Financial Health</h3>
+      <p class="green" style="margin:0">Strong operating margins, solid FCF</p>
+    </div>
+    <div class="card">
+      <h3>Growth</h3>
+      <p class="green" style="margin:0">AI monetization driving ad revenue upside</p>
+    </div>
+  </div>
+
+  <!-- ── Section 5: Score Breakdown ── -->
+  <h2>Score Breakdown</h2>
+  <div class="score-block">
+    <div class="score-row">
+      <div class="score-label"><span>Valuation</span><span class="amber">60 / 100 · 35%</span></div>
+      <div class="score-bar"><div class="score-fill" style="width:60%"></div></div>
+    </div>
+    <div class="score-row">
+      <div class="score-label"><span>Financial Health</span><span class="green">80 / 100 · 35%</span></div>
+      <div class="score-bar"><div class="score-fill" style="width:80%"></div></div>
+    </div>
+    <div class="score-row" style="margin-bottom:0">
+      <div class="score-label"><span>Growth</span><span class="green">75 / 100 · 30%</span></div>
+      <div class="score-bar"><div class="score-fill" style="width:75%"></div></div>
+    </div>
+  </div>
+
+  <hr class="divider">
+
+  <!-- ── Section 6: Quarterly Trend ── -->
+  <h2>Quarterly Trend</h2>
+  <div class="card" style="padding:0; overflow:hidden;">
+    <table>
+      <thead>
+        <tr><th>Quarter</th><th>Revenue</th><th>EPS</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Q4 2025</td><td class="green">$59.9B</td><td class="green">8.88</td></tr>
+        <tr><td>Q3 2025</td><td>$56.0B</td><td>7.50</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ── Section 7: Latest Update ── -->
+  <h2>Latest Update</h2>
+  <div class="card">
+    <p style="margin:0; line-height:1.7; font-size:0.9rem; color:#ccc;">
+      Meta is heavily investing in AI infrastructure, committing over $65B in capex for 2025.
+      The company recently unveiled <strong style="color:#fff;">"Muse Spark"</strong>, a new
+      foundation model aimed at creative ad generation and on-platform assistant features.
+      AI-driven ad targeting improvements are already contributing to CPM expansion.
+    </p>
+  </div>
+
+  <!-- ── Section 8: Catalysts & Risks ── -->
+  <h2>Catalysts &amp; Risks</h2>
+  <div class="col">
+    <div class="box">
+      <h3>🚀 Catalysts</h3>
+      <ul>
+        <li>AI monetization across Reels &amp; Feed</li>
+        <li>Continued digital ad market growth</li>
+        <li>New AI model launch (Muse Spark)</li>
+        <li>WhatsApp Business expansion</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h3>⚠️ Risks</h3>
+      <ul>
+        <li>Extreme capex compressing FCF near-term</li>
+        <li>Intensifying AI competition (Google, OpenAI)</li>
+        <li>Regulatory &amp; privacy headwinds (EU DSA)</li>
+        <li>Margin pressure from infrastructure spend</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ── Section 9: Bottom Line ── -->
+  <h2>Bottom Line</h2>
+  <div class="verdict-bar-wrap">
+    <div class="verdict-bar-fill"></div>
+  </div>
+  <div class="verdict-text">Verdict: Moderate Risk / Strong Growth</div>
+  <p style="color:#666; font-size:0.85rem; margin-top:6px;">
+    Composite score: 62 / 100 — Weighted across valuation, financial health, and growth outlook.
+  </p>
+
+  <!-- ── Copy Button ── -->
+  <div class="btn-row">
+    <button onclick="copyReport()">Copy Report</button>
+  </div>
+
+</div>
+
+<script>
+function copyReport() {
+  navigator.clipboard.writeText(document.body.innerText).then(() => {
+    alert("Report copied to clipboard.");
+  });
+}
+</script>
+
+</body>
+</html>
