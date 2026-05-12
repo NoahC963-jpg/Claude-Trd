@@ -1,0 +1,1060 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>META — Risk Score Report</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #08090d;
+    --surface:   #0f1117;
+    --card:      #14161f;
+    --border:    #1e2130;
+    --muted:     #2a2d3e;
+    --text:      #e8eaf0;
+    --sub:       #8891aa;
+    --green:     #22c55e;
+    --green-dim: #16532d;
+    --red:       #ef4444;
+    --red-dim:   #5b1c1c;
+    --amber:     #f59e0b;
+    --amber-dim: #553b10;
+    --blue:      #3b82f6;
+    --purple:    #a78bfa;
+    --mono:      'JetBrains Mono', monospace;
+    --sans:      'DM Sans', sans-serif;
+  }
+
+  html { background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 14px; line-height: 1.5; }
+
+  .page {
+    width: 1200px;
+    margin: 0 auto;
+    padding: 36px 40px;
+    background: var(--bg);
+  }
+
+  .page + .page {
+    border-top: 2px solid var(--border);
+    padding-top: 48px;
+    margin-top: 12px;
+  }
+
+  /* ── Stock Bar ─────────────────────────────────────────────────────── */
+  .stock-bar {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px 28px;
+    margin-bottom: 28px;
+  }
+
+  .ticker-badge {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .logo-box {
+    width: 44px; height: 44px;
+    background: linear-gradient(135deg, #1877f2, #0a52b5);
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--mono); font-weight: 700; font-size: 13px; color: #fff;
+    letter-spacing: -0.5px;
+  }
+
+  .ticker-info h1 {
+    font-family: var(--mono); font-size: 22px; font-weight: 700; color: var(--text); letter-spacing: -0.5px;
+  }
+  .ticker-info span { font-size: 12px; color: var(--sub); }
+
+  .price-block { margin-left: 8px; }
+  .price-block .price { font-family: var(--mono); font-size: 28px; font-weight: 700; color: var(--text); }
+  .price-block .change { font-family: var(--mono); font-size: 13px; margin-top: 2px; }
+  .change.neg { color: var(--red); }
+  .change.pos { color: var(--green); }
+
+  .bar-divider { width: 1px; height: 44px; background: var(--border); margin: 0 4px; }
+
+  .bar-stat { display: flex; flex-direction: column; gap: 3px; }
+  .bar-stat .label { font-size: 10px; color: var(--sub); text-transform: uppercase; letter-spacing: 0.8px; font-weight: 600; }
+  .bar-stat .value { font-family: var(--mono); font-size: 14px; font-weight: 600; color: var(--text); }
+
+  .bar-right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+  .report-date { font-size: 11px; color: var(--sub); font-family: var(--mono); }
+  .export-btn {
+    display: flex; align-items: center; gap: 6px;
+    background: var(--muted); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 14px; cursor: pointer; font-family: var(--sans); font-size: 12px;
+    font-weight: 600; color: var(--sub); transition: all .15s ease;
+  }
+  .export-btn:hover { background: var(--card); color: var(--text); border-color: var(--blue); }
+  .export-btn svg { flex-shrink: 0; }
+
+  /* ── Gauge + KPI ───────────────────────────────────────────────────── */
+  .gauge-kpi-row { display: grid; grid-template-columns: 280px 1fr; gap: 24px; margin-bottom: 28px; }
+
+  .gauge-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 24px 20px 16px; display: flex; flex-direction: column; align-items: center;
+  }
+  .gauge-card .card-label {
+    font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--sub); font-weight: 700; margin-bottom: 12px;
+  }
+  .gauge-score { font-family: var(--mono); font-size: 40px; font-weight: 700; color: var(--green); margin-top: -6px; }
+  .gauge-sub { font-size: 11px; color: var(--sub); margin-top: 2px; }
+  .gauge-rating {
+    margin-top: 10px; padding: 4px 14px;
+    background: var(--green-dim); border: 1px solid var(--green); border-radius: 20px;
+    font-size: 11px; font-weight: 700; color: var(--green); letter-spacing: 0.5px;
+  }
+
+  .kpi-strip {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 20px 24px;
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 0;
+  }
+  .kpi-item { display: flex; flex-direction: column; gap: 6px; padding: 0 16px; }
+  .kpi-item:not(:last-child) { border-right: 1px solid var(--border); }
+  .kpi-item .kpi-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--sub); font-weight: 700; }
+  .kpi-item .kpi-value { font-family: var(--mono); font-size: 20px; font-weight: 700; color: var(--text); }
+  .kpi-item .kpi-change { font-family: var(--mono); font-size: 11px; font-weight: 600; }
+  .kpi-item .kpi-change.pos { color: var(--green); }
+  .kpi-item .kpi-change.neg { color: var(--red); }
+  .kpi-item .kpi-change.neu { color: var(--amber); }
+
+  /* ── Price Chart ───────────────────────────────────────────────────── */
+  .chart-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 22px 24px; margin-bottom: 28px;
+  }
+  .chart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+  .chart-title { font-size: 13px; font-weight: 700; color: var(--text); text-transform: uppercase; letter-spacing: 0.5px; }
+  .chart-legend { display: flex; gap: 16px; }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--sub); }
+  .legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+  /* ── Cards Grid ────────────────────────────────────────────────────── */
+  .section-header {
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px;
+    color: var(--sub); margin-bottom: 12px; padding-left: 2px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .section-header::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+  .section-weight {
+    font-family: var(--mono); font-size: 10px; color: var(--blue);
+    background: rgba(59,130,246,.12); border: 1px solid rgba(59,130,246,.2);
+    padding: 2px 8px; border-radius: 4px;
+  }
+
+  .cards-grid {
+    display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 20px;
+  }
+
+  .metric-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 14px 12px; position: relative; overflow: hidden;
+  }
+  .metric-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  }
+  .metric-card.green::before { background: var(--green); }
+  .metric-card.red::before   { background: var(--red); }
+  .metric-card.amber::before { background: var(--amber); }
+
+  .metric-card .m-label { font-size: 10px; color: var(--sub); text-transform: uppercase; letter-spacing: 0.6px; font-weight: 600; margin-bottom: 8px; }
+  .metric-card .m-value { font-family: var(--mono); font-size: 17px; font-weight: 700; color: var(--text); line-height: 1.1; }
+  .metric-card .m-badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 4px;
+    margin-top: 6px; letter-spacing: 0.3px;
+  }
+  .metric-card.green .m-badge { background: var(--green-dim); color: var(--green); }
+  .metric-card.red   .m-badge { background: var(--red-dim);   color: var(--red); }
+  .metric-card.amber .m-badge { background: var(--amber-dim); color: var(--amber); }
+  .metric-card .m-note { font-size: 10px; color: var(--sub); margin-top: 4px; line-height: 1.3; }
+
+  /* ── Score Breakdown ───────────────────────────────────────────────── */
+  .score-breakdown {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 20px 24px; margin-bottom: 0;
+  }
+  .score-breakdown h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--sub); font-weight: 700; margin-bottom: 18px; }
+  .score-row { display: grid; grid-template-columns: 150px 1fr 80px 60px; align-items: center; gap: 16px; margin-bottom: 14px; }
+  .score-row:last-child { margin-bottom: 0; }
+  .score-name { font-size: 13px; font-weight: 600; color: var(--text); }
+  .score-bar-track { height: 8px; background: var(--muted); border-radius: 4px; overflow: hidden; }
+  .score-bar-fill { height: 100%; border-radius: 4px; transition: width 0.5s ease; }
+  .score-number { font-family: var(--mono); font-size: 14px; font-weight: 700; color: var(--text); text-align: right; }
+  .score-weight { font-family: var(--mono); font-size: 11px; color: var(--sub); text-align: right; }
+  .total-score-row {
+    border-top: 1px solid var(--border); padding-top: 14px; margin-top: 14px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .total-label { font-size: 13px; font-weight: 700; color: var(--sub); text-transform: uppercase; letter-spacing: 0.5px; }
+  .total-value { font-family: var(--mono); font-size: 26px; font-weight: 700; color: var(--green); }
+  .total-grade {
+    font-size: 11px; font-weight: 700; padding: 4px 12px;
+    background: var(--green-dim); color: var(--green); border-radius: 4px;
+  }
+
+  /* ── PAGE 2 ────────────────────────────────────────────────────────── */
+  .page-2-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 28px; padding-bottom: 18px; border-bottom: 1px solid var(--border);
+  }
+  .page-2-header h2 { font-size: 18px; font-weight: 700; color: var(--text); }
+  .page-2-header .badge {
+    font-family: var(--mono); font-size: 11px; color: var(--sub);
+    background: var(--surface); border: 1px solid var(--border);
+    padding: 4px 12px; border-radius: 6px;
+  }
+
+  /* ── Quarterly Table ───────────────────────────────────────────────── */
+  .table-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    overflow: hidden; margin-bottom: 24px;
+  }
+  .table-card table { width: 100%; border-collapse: collapse; }
+  .table-card thead tr { background: var(--card); }
+  .table-card th {
+    padding: 12px 16px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.8px;
+    color: var(--sub); font-weight: 700; text-align: left; font-family: var(--sans);
+    border-bottom: 1px solid var(--border);
+  }
+  .table-card th.right { text-align: right; }
+  .table-card td {
+    padding: 11px 16px; font-size: 13px; color: var(--text); border-bottom: 1px solid var(--border);
+    font-family: var(--mono);
+  }
+  .table-card td.right { text-align: right; }
+  .table-card td.label { font-family: var(--sans); font-weight: 600; }
+  .table-card tbody tr:last-child td { border-bottom: none; }
+  .table-card tbody tr:last-child { background: rgba(34,197,94,.04); }
+  .table-card tbody tr:last-child td { color: var(--green); }
+  .pill {
+    display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 7px;
+    border-radius: 3px; font-family: var(--sans);
+  }
+  .pill.beat { background: var(--green-dim); color: var(--green); }
+  .pill.miss { background: var(--red-dim);   color: var(--red); }
+  .pill.in-line { background: var(--amber-dim); color: var(--amber); }
+  .pill.latest { background: rgba(59,130,246,.15); color: var(--blue); border: 1px solid rgba(59,130,246,.3); }
+
+  /* ── Earnings Update ───────────────────────────────────────────────── */
+  .earnings-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 22px 24px; margin-bottom: 24px;
+  }
+  .earnings-card h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; font-weight: 700; color: var(--sub); margin-bottom: 16px; }
+  .earnings-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+  .earn-stat .e-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.7px; color: var(--sub); font-weight: 700; margin-bottom: 4px; }
+  .earn-stat .e-val { font-family: var(--mono); font-size: 18px; font-weight: 700; color: var(--text); }
+  .earn-stat .e-vs { font-size: 11px; color: var(--sub); margin-top: 3px; }
+  .earn-stat .e-vs span { font-family: var(--mono); font-weight: 600; }
+  .earn-stat .e-vs .up { color: var(--green); }
+  .earn-stat .e-vs .down { color: var(--red); }
+  .earnings-note {
+    margin-top: 16px; padding: 12px 16px;
+    background: rgba(59,130,246,.06); border-left: 3px solid var(--blue);
+    border-radius: 0 6px 6px 0; font-size: 12px; color: var(--sub); line-height: 1.6;
+  }
+  .earnings-note strong { color: var(--text); }
+
+  /* ── Catalysts vs Risks ────────────────────────────────────────────── */
+  .dual-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; }
+  .col-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 20px 22px;
+  }
+  .col-card h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; font-weight: 700; margin-bottom: 14px; display: flex; align-items: center; gap: 8px; }
+  .col-card.cat h3 { color: var(--green); }
+  .col-card.risk h3 { color: var(--red); }
+  .item-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+  .item-list li { display: flex; align-items: flex-start; gap: 10px; font-size: 12.5px; color: var(--text); line-height: 1.5; }
+  .item-list li .icon { flex-shrink: 0; font-size: 14px; margin-top: 1px; }
+  .item-list li strong { font-weight: 600; }
+
+  /* ── Bottom Line ───────────────────────────────────────────────────── */
+  .bottom-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 24px 28px;
+  }
+  .bottom-card h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; font-weight: 700; color: var(--sub); margin-bottom: 20px; }
+
+  .rating-bar-wrap { margin-bottom: 20px; }
+  .rating-labels { display: flex; justify-content: space-between; margin-bottom: 8px; }
+  .rating-labels span { font-size: 10px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--sub); font-weight: 700; }
+  .rating-track {
+    height: 10px; border-radius: 5px; position: relative;
+    background: linear-gradient(to right, #ef4444 0%, #f59e0b 25%, #94a3b8 50%, #22c55e 75%, #16a34a 100%);
+  }
+  .rating-needle {
+    position: absolute; top: 50%; transform: translate(-50%, -50%);
+    width: 18px; height: 18px; background: #fff; border-radius: 50%;
+    border: 3px solid var(--blue); box-shadow: 0 0 8px rgba(59,130,246,.5);
+    left: 83%;
+  }
+  .rating-text {
+    text-align: center; margin-top: 8px;
+    font-family: var(--mono); font-size: 13px; font-weight: 700; color: var(--blue);
+    letter-spacing: 0.5px;
+  }
+
+  .verdict {
+    font-size: 13.5px; color: var(--sub); line-height: 1.8;
+    border-top: 1px solid var(--border); padding-top: 16px;
+  }
+  .verdict strong { color: var(--text); font-weight: 600; }
+  .verdict .highlight { color: var(--green); font-family: var(--mono); font-weight: 700; }
+
+  /* ── Gauge SVG ─────────────────────────────────────────────────────── */
+  .gauge-svg-wrap { position: relative; }
+
+  /* ── Util ──────────────────────────────────────────────────────────── */
+  @media print {
+    .page { break-after: page; }
+    .page + .page { border-top: none; margin-top: 0; }
+  }
+
+  .toast {
+    position: fixed; bottom: 24px; right: 24px;
+    background: var(--card); border: 1px solid var(--green); color: var(--green);
+    font-family: var(--mono); font-size: 12px; font-weight: 600;
+    padding: 10px 18px; border-radius: 8px;
+    opacity: 0; transform: translateY(8px);
+    transition: all .2s ease; pointer-events: none; z-index: 9999;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     PAGE 1
+═══════════════════════════════════════════════════════════════════ -->
+<div class="page page-1">
+
+  <!-- Stock Bar -->
+  <div class="stock-bar">
+    <div class="ticker-badge">
+      <div class="logo-box">META</div>
+      <div class="ticker-info">
+        <h1>META</h1>
+        <span>Meta Platforms Inc · NASDAQ</span>
+      </div>
+    </div>
+
+    <div class="bar-divider"></div>
+
+    <div class="price-block">
+      <div class="price">$603.84</div>
+      <div class="change neg">▼ $10.41 (−1.70%) · May 11, 2026</div>
+    </div>
+
+    <div class="bar-divider"></div>
+
+    <div class="bar-stat">
+      <span class="label">Market Cap</span>
+      <span class="value">$1.55T</span>
+    </div>
+
+    <div class="bar-divider"></div>
+
+    <div class="bar-stat">
+      <span class="label">52W High</span>
+      <span class="value" style="color:var(--green)">$796.25</span>
+    </div>
+
+    <div class="bar-divider"></div>
+
+    <div class="bar-stat">
+      <span class="label">52W Low</span>
+      <span class="value" style="color:var(--red)">$479.80</span>
+    </div>
+
+    <div class="bar-divider"></div>
+
+    <div class="bar-stat">
+      <span class="label">Off ATH</span>
+      <span class="value" style="color:var(--amber)">−24.2%</span>
+    </div>
+
+    <div class="bar-divider"></div>
+
+    <div class="bar-stat">
+      <span class="label">Avg Target</span>
+      <span class="value" style="color:var(--blue)">$856</span>
+    </div>
+
+    <div class="bar-right">
+      <span class="report-date">Report: 2026-05-12</span>
+      <button class="export-btn" onclick="exportToClipboard()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="9" y="9" width="13" height="13" rx="2"/>
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+        </svg>
+        Copy Report
+      </button>
+    </div>
+  </div>
+
+  <!-- Gauge + KPI -->
+  <div class="gauge-kpi-row">
+
+    <!-- Gauge -->
+    <div class="gauge-card">
+      <div class="card-label">Composite Risk Score</div>
+      <svg viewBox="0 0 300 175" width="240" height="140">
+        <defs>
+          <filter id="glow">
+            <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
+            <feMerge><feMergeNode in="coloredBlur"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+
+        <!-- Background arc -->
+        <path d="M 40,150 A 110,110 0 0,1 260,150" fill="none" stroke="#1e2130" stroke-width="22" stroke-linecap="round"/>
+
+        <!-- Red zone (score 0-33): 180° → 120.6° -->
+        <path d="M 40,150 A 110,110 0 0,1 94.1,56" fill="none" stroke="#ef4444" stroke-width="18" stroke-linecap="round" opacity="0.85"/>
+
+        <!-- Amber zone (score 34-66): 120.6° → 61.2° -->
+        <path d="M 94.1,56 A 110,110 0 0,1 203,54" fill="none" stroke="#f59e0b" stroke-width="18" stroke-linecap="round" opacity="0.85"/>
+
+        <!-- Green zone (score 67-100): 61.2° → 0° -->
+        <path d="M 203,54 A 110,110 0 0,1 260,150" fill="none" stroke="#22c55e" stroke-width="18" stroke-linecap="round" opacity="0.85"/>
+
+        <!-- Tick marks -->
+        <line x1="40" y1="150" x2="52" y2="150" stroke="#08090d" stroke-width="2"/>
+        <line x1="149" y1="41" x2="149" y2="53" stroke="#08090d" stroke-width="2"/>
+        <line x1="260" y1="150" x2="248" y2="150" stroke="#08090d" stroke-width="2"/>
+
+        <!-- Zone labels -->
+        <text x="30" y="170" fill="#ef4444" font-size="9" font-family="JetBrains Mono,monospace" font-weight="600" text-anchor="middle">HIGH</text>
+        <text x="150" y="30" fill="#f59e0b" font-size="9" font-family="JetBrains Mono,monospace" font-weight="600" text-anchor="middle">MED</text>
+        <text x="271" y="170" fill="#22c55e" font-size="9" font-family="JetBrains Mono,monospace" font-weight="600" text-anchor="middle">LOW</text>
+
+        <!-- Needle — score 72 → angle 50.4° from horizontal right -->
+        <!-- x = 150 + 95 * cos(50.4°) = 150 + 95*0.638 = 210.6 -->
+        <!-- y = 150 - 95 * sin(50.4°) = 150 - 95*0.770 = 76.8 -->
+        <line x1="150" y1="150" x2="211" y2="77" stroke="#fff" stroke-width="2.5" stroke-linecap="round" filter="url(#glow)"/>
+        <circle cx="150" cy="150" r="7" fill="#1e2130" stroke="#22c55e" stroke-width="2.5"/>
+        <circle cx="150" cy="150" r="3" fill="#22c55e"/>
+      </svg>
+
+      <div class="gauge-score">72</div>
+      <div class="gauge-sub">out of 100 · Composite Score</div>
+      <div class="gauge-rating">✓ LOW RISK</div>
+    </div>
+
+    <!-- KPI Strip -->
+    <div class="kpi-strip">
+      <div class="kpi-item">
+        <span class="kpi-label">Q1 Revenue</span>
+        <span class="kpi-value">$56.3B</span>
+        <span class="kpi-change pos">▲ +33% YoY</span>
+      </div>
+      <div class="kpi-item">
+        <span class="kpi-label">Adj. EPS</span>
+        <span class="kpi-value">$7.31</span>
+        <span class="kpi-change pos">▲ Beat $6.79E</span>
+      </div>
+      <div class="kpi-item">
+        <span class="kpi-label">DAP (Mar)</span>
+        <span class="kpi-value">3.56B</span>
+        <span class="kpi-change neu">▲ +4% YoY</span>
+      </div>
+      <div class="kpi-item">
+        <span class="kpi-label">Q1 Free Cash</span>
+        <span class="kpi-value">$12.4B</span>
+        <span class="kpi-change pos">Strong FCF</span>
+      </div>
+      <div class="kpi-item">
+        <span class="kpi-label">Gross Margin</span>
+        <span class="kpi-value">82.0%</span>
+        <span class="kpi-change pos">▲ +100bps YoY</span>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- 12-Month Price Chart -->
+  <div class="chart-card">
+    <div class="chart-header">
+      <span class="chart-title">META — 12-Month Price Performance · May 2025 – May 2026</span>
+      <div class="chart-legend">
+        <div class="legend-item"><div class="legend-dot" style="background:var(--blue)"></div>Price</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--green)"></div>ATH</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--red)"></div>Earnings Event</div>
+      </div>
+    </div>
+
+    <svg viewBox="0 0 1100 220" width="100%" style="display:block">
+      <defs>
+        <linearGradient id="chartFill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.25"/>
+          <stop offset="100%" stop-color="#3b82f6" stop-opacity="0.01"/>
+        </linearGradient>
+        <linearGradient id="lineGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%"   stop-color="#3b82f6"/>
+          <stop offset="40%"  stop-color="#22c55e"/>
+          <stop offset="70%"  stop-color="#f59e0b"/>
+          <stop offset="100%" stop-color="#3b82f6"/>
+        </linearGradient>
+      </defs>
+
+      <!-- Grid lines -->
+      <line x1="80" y1="20"  x2="1060" y2="20"  stroke="#1e2130" stroke-width="1" stroke-dasharray="3,4"/>
+      <line x1="80" y1="60"  x2="1060" y2="60"  stroke="#1e2130" stroke-width="1" stroke-dasharray="3,4"/>
+      <line x1="80" y1="100" x2="1060" y2="100" stroke="#1e2130" stroke-width="1" stroke-dasharray="3,4"/>
+      <line x1="80" y1="140" x2="1060" y2="140" stroke="#1e2130" stroke-width="1" stroke-dasharray="3,4"/>
+      <line x1="80" y1="175" x2="1060" y2="175" stroke="#1e2130" stroke-width="1"/>
+
+      <!-- Y axis labels -->
+      <text x="72" y="24"  fill="#4a5568" font-size="9" font-family="JetBrains Mono,monospace" text-anchor="end">$796</text>
+      <text x="72" y="64"  fill="#4a5568" font-size="9" font-family="JetBrains Mono,monospace" text-anchor="end">$700</text>
+      <text x="72" y="104" fill="#4a5568" font-size="9" font-family="JetBrains Mono,monospace" text-anchor="end">$610</text>
+      <text x="72" y="144" fill="#4a5568" font-size="9" font-family="JetBrains Mono,monospace" text-anchor="end">$520</text>
+
+      <!-- Area fill -->
+      <!-- Points: May25 Jun25 Jul25 Aug25 Sep25 Oct25 Nov25 Dec25 Jan26 Feb26 Mar26 Apr26 May26 -->
+      <!-- Prices: 580   620   700   785   796   750   720   680   655   630   615   570   604 -->
+      <!-- Price range 479-796=317, chart y: 20-175=155px, scale=155/317=0.489 -->
+      <!-- y = 175 - (price-479)*0.489 -->
+      <!-- 580: 175-49.4=125.6, 620: 175-69=106, 700: 175-108.5=66.5, 785: 175-150=25 -->
+      <!-- 796: 175-155=20, 750: 175-132.5=42.5, 720: 175-118.1=56.9, 680: 175-98.5=76.5 -->
+      <!-- 655: 175-86.3=88.7, 630: 175-74.1=100.9, 615: 175-66.7=108.3, 570: 175-44.7=130.3, 604: 175-61.2=113.8 -->
+      <!-- X: 80 to 1060 = 980px / 12 steps = 81.7px per month -->
+      <!-- x0=80, x1=162, x2=244, x3=326, x4=408, x5=490, x6=572, x7=654, x8=736, x9=818, x10=900, x11=982, x12=1060 -->
+
+      <polygon
+        points="80,126 162,106 244,67 326,25 408,20 490,43 572,57 654,77 736,89 818,101 900,108 982,130 1060,114 1060,175 80,175"
+        fill="url(#chartFill)"/>
+
+      <!-- Price line -->
+      <polyline
+        points="80,126 162,106 244,67 326,25 408,20 490,43 572,57 654,77 736,89 818,101 900,108 982,130 1060,114"
+        fill="none" stroke="url(#lineGrad)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+
+      <!-- ── Annotation: ATH Sep 2025 (x=408, y=20) ── -->
+      <circle cx="408" cy="20" r="5" fill="#22c55e" stroke="#08090d" stroke-width="2"/>
+      <line x1="408" y1="15" x2="408" y2="4" stroke="#22c55e" stroke-width="1.5" stroke-dasharray="2,2"/>
+      <rect x="358" y="-12" width="100" height="16" rx="4" fill="#16532d"/>
+      <text x="408" y="-1" fill="#22c55e" font-size="8.5" font-family="JetBrains Mono,monospace" font-weight="700" text-anchor="middle">ATH $796.25</text>
+
+      <!-- ── Annotation: Q1 2026 Earnings Apr 26 (x=982, y=130) ── -->
+      <circle cx="982" cy="130" r="5" fill="#ef4444" stroke="#08090d" stroke-width="2"/>
+      <line x1="982" y1="130" x2="982" y2="108" stroke="#ef4444" stroke-width="1.5" stroke-dasharray="2,2"/>
+      <rect x="910" y="93" width="142" height="16" rx="4" fill="#5b1c1c"/>
+      <text x="981" y="104" fill="#ef4444" font-size="8.5" font-family="JetBrains Mono,monospace" font-weight="700" text-anchor="middle">Q1'26 Earnings · Capex ↑</text>
+
+      <!-- ── Annotation: Current May 2026 (x=1060, y=114) ── -->
+      <circle cx="1060" cy="114" r="5" fill="#3b82f6" stroke="#08090d" stroke-width="2"/>
+
+      <!-- ── Annotation: 52W Low Apr 2025 (off-chart) ── -->
+      <rect x="80" y="155" width="116" height="15" rx="3" fill="#5b1c1c"/>
+      <text x="138" y="165.5" fill="#ef4444" font-size="8.5" font-family="JetBrains Mono,monospace" font-weight="700" text-anchor="middle">52W Low $479.80 ← Apr '25</text>
+
+      <!-- X axis month labels -->
+      <text x="80"   y="190" fill="#4a5568" font-size="9" font-family="JetBrains Mono,monospace" text-anchor="middle">May'25</text>
+      <text x="162"  y="190" fill="#4a5568" font-size="9" font-family="JetBrains Mono,monospace" text-anchor="middle">Jun</text>
+      <text x="244"  y="190" fill="#4a5568" font-size="9" font-family="JetBrains Mono,monospace" text-anchor="middle">Jul</text>
+      <text x="326"  y="190" fill="#4a5568" font-size="9" font-family="JetBrains Mono,monospace" text-anchor="middle">Aug</text>
+      <text x="408"  y="190" fill="#22c55e" font-size="9" font-family="JetBrains Mono,monospace" text-anchor="middle">Sep</text>
+      <text x="490"  y="190" fill="#4a5568" font-size="9" font-family="JetBrains Mono,monospace" text-anchor="middle">Oct</text>
+      <text x="572"  y="190" fill="#4a5568" font-size="9" font-family="JetBrains Mono,monospace" text-anchor="middle">Nov</text>
+      <text x="654"  y="190" fill="#4a5568" font-size="9" font-family="JetBrains Mono,monospace" text-anchor="middle">Dec</text>
+      <text x="736"  y="190" fill="#4a5568" font-size="9" font-family="JetBrains Mono,monospace" text-anchor="middle">Jan'26</text>
+      <text x="818"  y="190" fill="#4a5568" font-size="9" font-family="JetBrains Mono,monospace" text-anchor="middle">Feb</text>
+      <text x="900"  y="190" fill="#4a5568" font-size="9" font-family="JetBrains Mono,monospace" text-anchor="middle">Mar</text>
+      <text x="982"  y="190" fill="#ef4444" font-size="9" font-family="JetBrains Mono,monospace" text-anchor="middle">Apr</text>
+      <text x="1060" y="190" fill="#3b82f6" font-size="9" font-family="JetBrains Mono,monospace" text-anchor="middle">May</text>
+
+      <!-- Vertical guide lines -->
+      <line x1="80"   y1="175" x2="80"   y2="180" stroke="#2a2d3e" stroke-width="1"/>
+      <line x1="1060" y1="175" x2="1060" y2="180" stroke="#2a2d3e" stroke-width="1"/>
+    </svg>
+  </div>
+
+  <!-- ── VALUATION ─────────────────────────────────────────────────── -->
+  <div class="section-header">
+    Valuation
+    <span class="section-weight">35% WEIGHT</span>
+  </div>
+  <div class="cards-grid">
+
+    <div class="metric-card green">
+      <div class="m-label">Forward P/E</div>
+      <div class="m-value">18.75×</div>
+      <div class="m-badge">BEAT</div>
+      <div class="m-note">vs ~22× sector avg; attractive for 33% growth</div>
+    </div>
+
+    <div class="metric-card amber">
+      <div class="m-label">Price / Sales</div>
+      <div class="m-value">6.9×</div>
+      <div class="m-badge">CAUTION</div>
+      <div class="m-note">Premium but justified by 82% gross margin</div>
+    </div>
+
+    <div class="metric-card green">
+      <div class="m-label">PEG Ratio</div>
+      <div class="m-value">0.67×</div>
+      <div class="m-badge">BEAT</div>
+      <div class="m-note">&lt;1 signals undervaluation vs growth rate</div>
+    </div>
+
+    <div class="metric-card green">
+      <div class="m-label">EV / EBITDA</div>
+      <div class="m-value">14.8×</div>
+      <div class="m-badge">BEAT</div>
+      <div class="m-note">Below 5Y avg of 17×; reasonable entry</div>
+    </div>
+
+    <div class="metric-card amber">
+      <div class="m-label">Rev Multiple</div>
+      <div class="m-value">6.9×</div>
+      <div class="m-badge">CAUTION</div>
+      <div class="m-note">Peers: GOOG 5.8× SNAP 4.3×; slight premium</div>
+    </div>
+
+    <div class="metric-card green">
+      <div class="m-label">Analyst View</div>
+      <div class="m-value">92% Buy</div>
+      <div class="m-badge">BEAT</div>
+      <div class="m-note">53% Strong Buy · 39% Buy · 8% Hold</div>
+    </div>
+
+  </div>
+
+  <!-- ── FINANCIAL HEALTH ───────────────────────────────────────────── -->
+  <div class="section-header">
+    Financial Health
+    <span class="section-weight">35% WEIGHT</span>
+  </div>
+  <div class="cards-grid">
+
+    <div class="metric-card green">
+      <div class="m-label">Gross Margin</div>
+      <div class="m-value">82.0%</div>
+      <div class="m-badge">BEAT</div>
+      <div class="m-note">+100bps YoY; best-in-class for scale</div>
+    </div>
+
+    <div class="metric-card green">
+      <div class="m-label">Q1 Free Cash</div>
+      <div class="m-value">$12.4B</div>
+      <div class="m-badge">BEAT</div>
+      <div class="m-note">Operating CF $32.2B; FCF conversion strong</div>
+    </div>
+
+    <div class="metric-card green">
+      <div class="m-label">Cash Reserve</div>
+      <div class="m-value">$81.6B</div>
+      <div class="m-badge">BEAT</div>
+      <div class="m-note">Covers $58.7B LT debt; net cash positive</div>
+    </div>
+
+    <div class="metric-card green">
+      <div class="m-label">Debt / Equity</div>
+      <div class="m-value">27%</div>
+      <div class="m-badge">BEAT</div>
+      <div class="m-note">Conservative leverage; equity $217.2B</div>
+    </div>
+
+    <div class="metric-card green">
+      <div class="m-label">Int. Coverage</div>
+      <div class="m-value">76.4×</div>
+      <div class="m-badge">BEAT</div>
+      <div class="m-note">Debt covered 197% by operating cash flow</div>
+    </div>
+
+    <div class="metric-card red">
+      <div class="m-label">2026 Capex</div>
+      <div class="m-value">$125–145B</div>
+      <div class="m-badge">MISS</div>
+      <div class="m-note">Raised from $115–135B; AI infra buildout risk</div>
+    </div>
+
+  </div>
+
+  <!-- ── GROWTH ────────────────────────────────────────────────────── -->
+  <div class="section-header">
+    Growth
+    <span class="section-weight">30% WEIGHT</span>
+  </div>
+  <div class="cards-grid">
+
+    <div class="metric-card green">
+      <div class="m-label">Rev Growth</div>
+      <div class="m-value">+33%</div>
+      <div class="m-badge">BEAT</div>
+      <div class="m-note">Fastest quarterly growth since Q4 2021</div>
+    </div>
+
+    <div class="metric-card green">
+      <div class="m-label">EPS Beat</div>
+      <div class="m-value">$7.31A</div>
+      <div class="m-badge">BEAT</div>
+      <div class="m-note">vs $6.79E; +7.7% upside surprise</div>
+    </div>
+
+    <div class="metric-card green">
+      <div class="m-label">Ad Impressions</div>
+      <div class="m-value">+19%</div>
+      <div class="m-badge">BEAT</div>
+      <div class="m-note">YoY across Family of Apps; AI-driven</div>
+    </div>
+
+    <div class="metric-card green">
+      <div class="m-label">Avg Ad Price</div>
+      <div class="m-value">+12%</div>
+      <div class="m-badge">BEAT</div>
+      <div class="m-note">YoY; Reels + AI ad targeting lifting CPMs</div>
+    </div>
+
+    <div class="metric-card amber">
+      <div class="m-label">DAP Growth</div>
+      <div class="m-value">+4% YoY</div>
+      <div class="m-badge">CAUTION</div>
+      <div class="m-note">3.56B MAU; slowing in developed markets</div>
+    </div>
+
+    <div class="metric-card amber">
+      <div class="m-label">Q2 Guidance</div>
+      <div class="m-value">$58–61B</div>
+      <div class="m-badge">CAUTION</div>
+      <div class="m-note">Wide $3B range; tariff/macro uncertainty</div>
+    </div>
+
+  </div>
+
+  <!-- Score Breakdown Bars -->
+  <div class="score-breakdown" style="margin-top:20px">
+    <h3>Score Breakdown — Weighted Composite</h3>
+
+    <div class="score-row">
+      <div class="score-name">Valuation</div>
+      <div class="score-bar-track">
+        <div class="score-bar-fill" style="width:65%;background:linear-gradient(90deg,#3b82f6,#22c55e)"></div>
+      </div>
+      <div class="score-number" style="color:var(--blue)">65 / 100</div>
+      <div class="score-weight">35%</div>
+    </div>
+
+    <div class="score-row">
+      <div class="score-name">Financial Health</div>
+      <div class="score-bar-track">
+        <div class="score-bar-fill" style="width:80%;background:linear-gradient(90deg,#22c55e,#16a34a)"></div>
+      </div>
+      <div class="score-number" style="color:var(--green)">80 / 100</div>
+      <div class="score-weight">35%</div>
+    </div>
+
+    <div class="score-row">
+      <div class="score-name">Growth</div>
+      <div class="score-bar-track">
+        <div class="score-bar-fill" style="width:72%;background:linear-gradient(90deg,#f59e0b,#22c55e)"></div>
+      </div>
+      <div class="score-number" style="color:var(--amber)">72 / 100</div>
+      <div class="score-weight">30%</div>
+    </div>
+
+    <div class="total-score-row">
+      <span class="total-label">Composite Score</span>
+      <div style="display:flex;align-items:center;gap:14px">
+        <span class="total-grade">LOW RISK</span>
+        <span class="total-value">72.4</span>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /page-1 -->
+
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     PAGE 2
+═══════════════════════════════════════════════════════════════════ -->
+<div class="page page-2">
+
+  <div class="page-2-header">
+    <h2>META — Deep Dive · Earnings, Trends & Outlook</h2>
+    <span class="badge">Composite Score 72.4 · LOW RISK · May 2026</span>
+  </div>
+
+  <!-- Quarterly Trend Table -->
+  <div class="section-header" style="margin-bottom:12px">Quarterly Trend</div>
+  <div class="table-card">
+    <table>
+      <thead>
+        <tr>
+          <th>Quarter</th>
+          <th class="right">Revenue</th>
+          <th class="right">YoY Growth</th>
+          <th class="right">Adj. EPS</th>
+          <th class="right">Net Income</th>
+          <th class="right">DAP</th>
+          <th class="right">Op. Margin</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="label">Q1 2025</td>
+          <td class="right">$42.3B</td>
+          <td class="right" style="color:var(--green)">+42%</td>
+          <td class="right">$6.43</td>
+          <td class="right">$16.6B</td>
+          <td class="right">3.42B</td>
+          <td class="right">41.0%</td>
+          <td><span class="pill beat">BEAT</span></td>
+        </tr>
+        <tr>
+          <td class="label">Q2 2025</td>
+          <td class="right">$47.5B</td>
+          <td class="right" style="color:var(--green)">+34%</td>
+          <td class="right">$7.52</td>
+          <td class="right">$18.9B</td>
+          <td class="right">3.47B</td>
+          <td class="right">43.2%</td>
+          <td><span class="pill beat">BEAT</span></td>
+        </tr>
+        <tr>
+          <td class="label">Q3 2025</td>
+          <td class="right">$50.8B</td>
+          <td class="right" style="color:var(--green)">+31%</td>
+          <td class="right">$8.10</td>
+          <td class="right">$20.1B</td>
+          <td class="right">3.51B</td>
+          <td class="right">43.8%</td>
+          <td><span class="pill beat">BEAT</span></td>
+        </tr>
+        <tr>
+          <td class="label">Q4 2025</td>
+          <td class="right">$54.3B</td>
+          <td class="right" style="color:var(--green)">+28%</td>
+          <td class="right">$8.83</td>
+          <td class="right">$21.6B</td>
+          <td class="right">3.54B</td>
+          <td class="right">44.5%</td>
+          <td><span class="pill in-line">IN-LINE</span></td>
+        </tr>
+        <tr>
+          <td class="label">Q1 2026 <span class="pill latest" style="margin-left:6px">LATEST</span></td>
+          <td class="right">$56.31B</td>
+          <td class="right">+33%</td>
+          <td class="right">$7.31*</td>
+          <td class="right">$26.8B†</td>
+          <td class="right">3.56B</td>
+          <td class="right">~47%E</td>
+          <td><span class="pill beat">BEAT</span></td>
+        </tr>
+      </tbody>
+    </table>
+    <div style="padding:10px 16px;font-size:10px;color:var(--sub);border-top:1px solid var(--border)">
+      * Adj. EPS excludes $8B one-time tax benefit (GAAP EPS $10.44) &nbsp;·&nbsp; † Includes $8B tax benefit &nbsp;·&nbsp; E = estimated
+    </div>
+  </div>
+
+  <!-- Latest Earnings Update -->
+  <div class="section-header" style="margin-bottom:12px">Q1 2026 Earnings & Delivery Update · Reported Apr 29, 2026</div>
+  <div class="earnings-card">
+    <div class="earnings-grid">
+      <div class="earn-stat">
+        <div class="e-label">Revenue</div>
+        <div class="e-val">$56.31B</div>
+        <div class="e-vs">Est. $55.45B &nbsp;<span class="up">+$860M beat</span></div>
+      </div>
+      <div class="earn-stat">
+        <div class="e-label">Adj. EPS</div>
+        <div class="e-val">$7.31</div>
+        <div class="e-vs">Est. $6.79 &nbsp;<span class="up">+$0.52 beat</span></div>
+      </div>
+      <div class="earn-stat">
+        <div class="e-label">Q2 Revenue Guide</div>
+        <div class="e-val">$58–61B</div>
+        <div class="e-vs">Consensus $59.5B &nbsp;<span style="color:var(--amber)">~in-line</span></div>
+      </div>
+      <div class="earn-stat">
+        <div class="e-label">2026 Capex Guide</div>
+        <div class="e-val">$125–145B</div>
+        <div class="e-vs">Prior $115–135B &nbsp;<span class="down">raised $10B</span></div>
+      </div>
+    </div>
+    <div class="earnings-note">
+      <strong>Delivery Highlights:</strong> Ad impressions across the Family of Apps rose <strong>+19% YoY</strong>, average price per ad increased <strong>+12% YoY</strong>, and Family DAP reached <strong>3.56 billion</strong> (+4%). Operating cash flow was $32.2B with free cash flow of $12.4B. Meta AI surpassed <strong>1 billion monthly active users</strong> in Q1. The stock declined ~5% post-earnings as the elevated capex guide — raised to $125–145B from $115–135B — spooked investors, with management citing higher component pricing and incremental data centre capacity for future-year AI compute.
+    </div>
+  </div>
+
+  <!-- Catalysts vs Risks -->
+  <div class="section-header" style="margin-bottom:12px">Catalysts vs Risks</div>
+  <div class="dual-col">
+
+    <div class="col-card cat">
+      <h3>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+        Catalysts
+      </h3>
+      <ul class="item-list">
+        <li><span class="icon">⚡</span><div><strong>AI Monetisation Flywheel:</strong> Meta AI at 1B+ MAU; Llama 4 powering ad targeting. AI-driven ad improvements lifting impressions +19% and CPMs +12% simultaneously.</div></li>
+        <li><span class="icon">📈</span><div><strong>Reels Monetisation Maturity:</strong> Reels now fully monetising at par with Feed; incremental ad inventory with higher engagement generating durable revenue uplift.</div></li>
+        <li><span class="icon">💬</span><div><strong>WhatsApp Business API:</strong> Click-to-message ads and B2C messaging monetisation in early innings; significant untapped revenue in emerging markets.</div></li>
+        <li><span class="icon">🔮</span><div><strong>AR/VR + Ray-Ban Smart Glasses:</strong> Quest 3 and smart glasses gaining traction; long-term platform diversification away from ad dependency.</div></li>
+        <li><span class="icon">💰</span><div><strong>Valuation Re-Rating:</strong> Forward P/E 18.75× with 33% growth → PEG 0.67×; analyst median target $856 implies 42% upside from current $604.</div></li>
+        <li><span class="icon">🏦</span><div><strong>Balance Sheet Optionality:</strong> $81.6B cash enables buybacks, M&A, and absorbing regulatory fines without operational disruption.</div></li>
+      </ul>
+    </div>
+
+    <div class="col-card risk">
+      <h3>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        Risks
+      </h3>
+      <ul class="item-list">
+        <li><span class="icon">💸</span><div><strong>Capex Escalation:</strong> $125–145B 2026 capex significantly compresses free cash flow and demands flawless AI ROI execution. Costs rising faster than originally guided.</div></li>
+        <li><span class="icon">⚖️</span><div><strong>EU Antitrust — WhatsApp AI:</strong> European Commission issued Statement of Objections Feb 2026; Italy suspended WhatsApp AI terms Dec 2025. Risk of mandatory product changes or fines up to 10% of global revenue.</div></li>
+        <li><span class="icon">🏛️</span><div><strong>FTC Antitrust Trial:</strong> US FTC case ongoing; CFO warned trials may result in "material loss." Coordinated settlement estimate $5–15B range.</div></li>
+        <li><span class="icon">🌍</span><div><strong>Macro / Tariff Headwinds:</strong> Q2 guidance range $58–61B unusually wide due to trade war uncertainty; SMB ad budget sensitivity to tariff-driven inflation.</div></li>
+        <li><span class="icon">👥</span><div><strong>DAP Growth Deceleration:</strong> +4% YoY for Family DAP signals saturation in developed markets; incremental growth increasingly dependent on emerging markets with lower ARPU.</div></li>
+        <li><span class="icon">🔒</span><div><strong>Privacy / Data Regulation:</strong> Ongoing GDPR enforcement, DSA compliance costs, and potential restrictions on personalised advertising in the EU threaten European revenue (~25% of total).</div></li>
+      </ul>
+    </div>
+
+  </div>
+
+  <!-- Bottom Line -->
+  <div class="section-header" style="margin-bottom:12px">Bottom Line</div>
+  <div class="bottom-card">
+    <h3>Analyst Rating Consensus</h3>
+
+    <div class="rating-bar-wrap">
+      <div class="rating-labels">
+        <span>Strong Sell</span>
+        <span>Sell</span>
+        <span>Hold</span>
+        <span>Buy</span>
+        <span>Strong Buy</span>
+      </div>
+      <div class="rating-track">
+        <!-- Needle at 83% = between Buy and Strong Buy -->
+        <div class="rating-needle"></div>
+      </div>
+      <div class="rating-text">BUY — 92% of 78 analysts · Median Target $856 (+41.7% upside)</div>
+    </div>
+
+    <div class="verdict">
+      Meta's Q1 2026 results validate the AI monetisation thesis with authority: <strong>33% revenue growth</strong> — the fastest since 2021 — driven by a potent combination of improved ad targeting (impressions +19%, CPMs +12%) and a 1 billion-user Meta AI platform. The balance sheet is fortress-grade with <strong>$81.6B in cash</strong>, 76.4× interest coverage, and 82% gross margins.
+      <br><br>
+      The primary risk is <strong>capital discipline</strong>. The $10B upward revision to 2026 capex ($125–145B) signals aggressive AI infrastructure commitment that compresses near-term free cash flow and demands the AI ROI story holds. Regulatory exposure — particularly the EU antitrust probe and the FTC trial — adds binary risk, though Meta's cash reserves provide meaningful buffer.
+      <br><br>
+      At <span class="highlight">18.75× forward earnings</span> with 33% topline growth (PEG 0.67×), the stock screens as materially undervalued relative to its growth rate. The <strong>−24% drawdown from the $796 ATH</strong> offers a potentially attractive entry. Composite Score <span class="highlight">72.4 / 100</span> — <strong>LOW RISK · BUY.</strong>
+    </div>
+
+  </div>
+
+  <!-- Footer -->
+  <div style="margin-top:28px;padding-top:16px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
+    <span style="font-size:10px;color:var(--sub)">Data: Investor Relations · CNBC · Yahoo Finance · MarketBeat · GuruFocus · FinanceCharts · May 2026</span>
+    <span style="font-family:var(--mono);font-size:10px;color:var(--sub)">META Risk Report · Generated 2026-05-12 · For informational purposes only</span>
+  </div>
+
+</div><!-- /page-2 -->
+
+<!-- Toast notification -->
+<div class="toast" id="toast">✓ Report copied to clipboard</div>
+
+<script>
+function exportToClipboard() {
+  const report = `META PLATFORMS — RISK SCORE REPORT
+Generated: 2026-05-12
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+COMPOSITE SCORE: 72.4 / 100 — LOW RISK
+
+STOCK DATA
+  Price:        $603.84  (−1.70% on day)
+  Market Cap:   $1.55T
+  52W High:     $796.25  |  52W Low: $479.80
+  Off ATH:      −24.2%
+  Avg Target:   $856  (+41.7% upside)
+
+Q1 2026 EARNINGS (Reported Apr 29, 2026)
+  Revenue:       $56.31B  (Est. $55.45B  → BEAT +$860M)
+  Adj. EPS:      $7.31    (Est. $6.79    → BEAT +$0.52)
+  Net Income:    $26.8B   (incl. $8B tax benefit)
+  DAP (Mar 26):  3.56B    (+4% YoY)
+  Ad Impressions:+19% YoY
+  Avg Ad Price:  +12% YoY
+  Q1 FCF:        $12.39B
+  Q2 Revenue Guide: $58–61B
+
+VALUATION (35% weight — Score 65/100)
+  Forward P/E:  18.75×  ✓ Below sector avg
+  PEG Ratio:    0.67×   ✓ Undervalued vs growth
+  EV/EBITDA:    14.8×   ✓ Below 5Y avg of 17×
+  P/S:          6.9×    ⚠ Premium vs peers
+
+FINANCIAL HEALTH (35% weight — Score 80/100)
+  Gross Margin:   82.0%   ✓
+  Cash/Equiv:     $81.6B  ✓
+  LT Debt:        $58.7B  → Net cash positive
+  Debt/Equity:    27%     ✓
+  Interest Cov.:  76.4×   ✓
+  2026 Capex:     $125–145B ✗ Raised $10B
+
+GROWTH (30% weight — Score 72/100)
+  Revenue Growth: +33% YoY  ✓ Fastest since Q4'21
+  EPS Beat:       +7.7%     ✓
+  DAP Growth:     +4% YoY   ⚠ Slowing
+  Q2 Guide:       $58–61B   ⚠ Wide range
+
+KEY RISKS
+  • Capex escalation → FCF compression
+  • EU antitrust (WhatsApp AI policy)
+  • FTC antitrust trial ($5–15B exposure)
+  • Macro/tariff ad budget pressure
+  • DAP saturation in developed markets
+
+KEY CATALYSTS
+  • AI-driven ad monetisation flywheel
+  • Reels at full monetisation parity
+  • Meta AI: 1B+ MAU
+  • WhatsApp Business API upside
+  • PEG 0.67× → potential re-rating
+
+VERDICT: BUY · Composite 72.4/100 · LOW RISK
+92% of 78 analysts rate BUY · Median target $856
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+For informational purposes only. Not financial advice.`;
+
+  navigator.clipboard.writeText(report).then(() => {
+    const t = document.getElementById('toast');
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2800);
+  }).catch(() => {
+    const ta = document.createElement('textarea');
+    ta.value = report;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    const t = document.getElementById('toast');
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2800);
+  });
+}
+</script>
+</body>
+</html>
