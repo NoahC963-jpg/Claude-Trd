@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stock Analysis Dashboard</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
+</head>
+<body>
+  <!-- ── Header ── -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="logo">
+        <span class="logo-icon">&#9650;</span>
+        <span class="logo-text">StockDash</span>
+        <span class="logo-tag">Deep Analysis</span>
+      </div>
+      <form id="tickerForm" class="search-bar" enctype="multipart/form-data">
+        <input
+          id="tickerInput"
+          name="tickers"
+          type="text"
+          placeholder="AAPL, MSFT, TSLA …"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <label class="csv-btn" title="Upload custom price CSV">
+          <input type="file" name="csv_file" id="csvFile" accept=".csv" />
+          <span>CSV</span>
+        </label>
+        <button type="submit" id="analyzeBtn">Analyze</button>
+      </form>
+    </div>
+  </header>
+
+  <!-- ── Loading overlay ── -->
+  <div id="loadingOverlay" class="loading-overlay hidden">
+    <div class="loader-box">
+      <div class="spinner"></div>
+      <p id="loadingMsg">Fetching data…</p>
+    </div>
+  </div>
+
+  <!-- ── Main ── -->
+  <main id="mainContent">
+    <div id="welcomeScreen" class="welcome-screen">
+      <div class="welcome-inner">
+        <h1>Deep Stock Analysis</h1>
+        <p>Enter one or more tickers above to generate a professional-grade analysis including valuation, technicals, risk scoring, sentiment, and investment thesis.</p>
+        <ul class="feature-list">
+          <li><span class="chip green">Valuation</span> P/E · Forward P/E · P/S · P/B · EV/EBITDA</li>
+          <li><span class="chip blue">Technicals</span> RSI · MACD · Bollinger Bands · MA50/200</li>
+          <li><span class="chip yellow">Risk Score</span> 0–100 composite with color-coded badge</li>
+          <li><span class="chip purple">Sentiment</span> News sentiment · Analyst consensus</li>
+          <li><span class="chip red">Comparison</span> Side-by-side multi-stock view</li>
+        </ul>
+      </div>
+    </div>
+
+    <div id="resultsContainer" class="results-container hidden"></div>
+  </main>
+
+  <script>
+  // ──────────────────────────────────────────────
+  //  Utilities
+  // ──────────────────────────────────────────────
+  const $ = id => document.getElementById(id);
+  const fmt = (v, decimals = 2, suffix = '') =>
+    v == null ? '<span class="na">N/A</span>' : `${(+v).toFixed(decimals)}${suffix}`;
+  const fmtB = v => {
+    if (v == null) return '<span class="na">N/A</span>';
+    const n = +v;
+    if (Math.abs(n) >= 1e12) return `$${(n / 1e12).toFixed(2)}T`;
+    if (Math.abs(n) >= 1e9)  return `$${(n / 1e9).toFixed(2)}B`;
+    if (Math.abs(n) >= 1e6)  return `$${(n / 1e6).toFixed(2)}M`;
+    return `$${n.toLocaleString()}`;
+  };
+  const fmtPct = v =>
+    v == null ? '<span class="na">N/A</span>'
+      : `<span class="${+v >= 0 ? 'pos' : 'neg'}">${+v >= 0 ? '+' : ''}${(+v).toFixed(2)}%</span>`;
+  const badge = (label, color) =>
+    `<span class="badge badge-${color}">${label}</span>`;
+
+  // ──────────────────────────────────────────────
+  //  Form submit
+  // ──────────────────────────────────────────────
+  // track in-flight request
+  let _analyzing = false;
+
+  // Show CSV filename when selected
+  $('csvFile').addEventListener('change', function() {
+    const label = this.closest('.csv-btn').querySelector('span');
+    label.textContent = this.files[0] ? this.files[0].name.slice(0, 12) : 'CSV';
+  });
+
+  $('tickerForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (_analyzing) return;
+    const tickers = $('tickerInput').value.trim();
+    if (!tickers) return;
+
+    _analyzing = true;
+    $('analyzeBtn').disabled = true;
+    $('analyzeBtn').textContent = 'Analyzing…';
+
+    const tickerList = tickers.split(',').map(t => t.trim()).filter(Boolean);
+    const msg = tickerList.length > 1
+      ? `Fetching data for ${tickerList.length} tickers…`
+      : `Fetching data for ${tickerList[0]}…`;
+    showLoading(true, msg);
+    $('welcomeScreen').classList.add('hidden');
+    $('resultsContainer').classList.add('hidden');
+    $('resultsContainer').innerHTML = '';
+
+    const fd = new FormData($('tickerForm'));
+    try {
+      const res = await fetch('/analyze', { method: 'POST', body: fd });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || 'Server error');
+      }
+      const stocks = await res.json();
+      showLoading(false);
+      renderResults(stocks);
+    } catch (err) {
+      showLoading(false);
+      showError(err.message);
+    } finally {
+      _analyzing = false;
+      $('analyzeBtn').disabled = false;
+      $('analyzeBtn').textContent = 'Analyze';
+    }
+  });
+
+  function showLoading(show, msg = '') {
+    $('loadingOverlay').classList.toggle('hidden', !show);
+    if (msg) $('loadingMsg').textContent = msg;
+  }
+
+  function showError(msg) {
+    $('resultsContainer').classList.remove('hidden');
+    $('resultsContainer').innerHTML = `<div class="error-banner">&#9888; ${msg}</div>`;
+  }
+
+  // ──────────────────────────────────────────────
+  //  Comparison table (multi-ticker)
+  // ──────────────────────────────────────────────
+  function buildCompareTable(stocks) {
+    const rows = [
+      ['Metric', ...stocks.map(s => s.ticker)],
+      ['Price', ...stocks.map(s => {
+        const p = s.technicals?.current_price;
+        return p != null ? `$${(+p).toFixed(2)}` : 'N/A';
+      })],
+      ['Risk Score', ...stocks.map(s => {
+        const r = s.risk || {};
+        return `<span class="risk-badge risk-${r.color || 'yellow'}">${r.score ?? '—'}</span>`;
+      })],
+      ['P/E', ...stocks.map(s => s.valuation?.pe != null ? (+s.valuation.pe).toFixed(1) : 'N/A')],
+      ['Fwd P/E', ...stocks.map(s => s.valuation?.forward_pe != null ? (+s.valuation.forward_pe).toFixed(1) : 'N/A')],
+      ['EV/EBITDA', ...stocks.map(s => s.valuation?.ev_ebitda != null ? (+s.valuation.ev_ebitda).toFixed(1) : 'N/A')],
+      ['Rev Growth', ...stocks.map(s => {
+        const v = s.growth?.revenue_growth_yoy;
+        return v != null ? `<span class="${+v>=0?'pos':'neg'}">${+v>=0?'+':''}${(+v).toFixed(1)}%</span>` : 'N/A';
+      })],
+      ['D/E Ratio', ...stocks.map(s => s.health?.debt_to_equity != null ? (+s.health.debt_to_equity).toFixed(2) : 'N/A')],
+      ['RSI', ...stocks.map(s => {
+        const v = s.technicals?.rsi;
+        if (v == null) return 'N/A';
+        const cls = v > 70 ? 'neg' : v < 30 ? 'pos' : '';
+        return `<span class="${cls}">${(+v).toFixed(1)}</span>`;
+      })],
+      ['Consensus', ...stocks.map(s => {
+        const c = s.misc?.analyst_consensus || s.finviz?.analyst_consensus;
+        return c || 'N/A';
+      })],
+      ['Beta', ...stocks.map(s => s.misc?.beta != null ? (+s.misc.beta).toFixed(2) : 'N/A')],
+    ];
+
+    const thead = `<tr>${rows[0].map((h, i) => `<th${i === 0 ? ' class="cmp-label"' : ''}>${h}</th>`).join('')}</tr>`;
+    const tbody = rows.slice(1).map(row =>
+      `<tr>${row.map((cell, i) => `<td${i === 0 ? ' class="cmp-label"' : ''}>${cell}</td>`).join('')}</tr>`
+    ).join('');
+
+    return `<div class="compare-wrap" style="grid-column:1/-1">
+      <div class="section-title" style="padding:14px 0 8px;border:none">Side-by-Side Comparison</div>
+      <div class="compare-scroll">
+        <table class="compare-table">
+          <thead>${thead}</thead>
+          <tbody>${tbody}</tbody>
+        </table>
+      </div>
+    </div>`;
+  }
+
+  // ──────────────────────────────────────────────
+  //  Render
+  // ──────────────────────────────────────────────
+  function renderResults(stocks) {
+    const container = $('resultsContainer');
+    container.classList.remove('hidden');
+    const multi = stocks.length > 1;
+    container.classList.toggle('multi-grid', multi);
+
+    // Summary row + comparison table for multi-stock
+    if (multi) {
+      container.innerHTML =
+        `<div class="summary-strip">${stocks.map(s => summaryChip(s)).join('')}</div>` +
+        buildCompareTable(stocks);
+    }
+
+    stocks.forEach((s, idx) => {
+      const card = document.createElement('div');
+      card.className = 'stock-card';
+      card.id = `card-${s.ticker}`;
+      card.innerHTML = buildCard(s, idx);
+      container.appendChild(card);
+    });
+
+    // Render charts after DOM is ready
+    stocks.forEach(s => {
+      if (s.error) return;
+      renderCharts(s);
+    });
+  }
+
+  function summaryChip(s) {
+    if (s.error) return `<div class="sum-chip error-chip">${s.ticker} — ${s.error}</div>`;
+    const r = s.risk || {};
+    const price = s.technicals?.current_price ?? s.charts?.candle?.close?.slice(-1)[0];
+    return `
+      <div class="sum-chip" onclick="document.getElementById('card-${s.ticker}').scrollIntoView({behavior:'smooth'})">
+        <div class="sum-ticker">${s.ticker}</div>
+        <div class="sum-price">${price != null ? '$' + (+price).toFixed(2) : ''}</div>
+        <div class="risk-badge risk-${r.color || 'yellow'}">${r.score ?? '—'} ${r.label || ''}</div>
+      </div>`;
+  }
+
+  function buildCard(s, idx) {
+    if (s.error) {
+      return `<div class="card-error"><h2>${s.ticker}</h2><p>&#9888; ${s.error}</p></div>`;
+    }
+    const info = s.info || {};
+    const val = s.valuation || {};
+    const grow = s.growth || {};
+    const health = s.health || {};
+    const tech = s.technicals || {};
+    const risk = s.risk || {};
+    const sent = s.sentiment || {};
+    const misc = s.misc || {};
+    const fv = s.finviz || {};
+    const earn = s.earnings || {};
+
+    const price = tech.current_price ?? s.charts?.candle?.close?.slice(-1)[0];
+
+    return `
+    <div class="card-header">
+      <div class="card-title-block">
+        <div class="card-ticker">${s.ticker}</div>
+        <div class="card-name">${info.name || ''}</div>
+        <div class="card-meta">
+          ${info.sector ? `<span class="meta-tag">${info.sector}</span>` : ''}
+          ${info.industry ? `<span class="meta-tag">${info.industry}</span>` : ''}
+          ${info.country ? `<span class="meta-tag">${info.country}</span>` : ''}
+        </div>
+      </div>
+      <div class="card-right">
+        ${price != null ? `<div class="card-price">$${(+price).toFixed(2)}</div>` : ''}
+        <div class="risk-badge risk-${risk.color || 'yellow'} risk-lg">
+          Risk ${risk.score ?? '—'}<br><small>${risk.label || ''}</small>
+        </div>
+      </div>
+    </div>
+
+    ${s.thesis ? `<div class="thesis-box"><span class="thesis-icon">&#128204;</span>${s.thesis}</div>` : ''}
+
+    <!-- Price chart -->
+    <div class="section-title">Price History &amp; Moving Averages</div>
+    <div id="chart-candle-${s.ticker}" class="chart-box"></div>
+
+    <!-- Metrics grid -->
+    <div class="metrics-grid">
+      <div class="metric-group">
+        <div class="group-title">Valuation</div>
+        ${metricRow('P/E (TTM)', fmt(val.pe))}
+        ${metricRow('Forward P/E', fmt(val.forward_pe))}
+        ${metricRow('P/S', fmt(val.ps))}
+        ${metricRow('P/B', fmt(val.pb))}
+        ${metricRow('EV/EBITDA', fmt(val.ev_ebitda))}
+        ${metricRow('Market Cap', fmtB(info.market_cap))}
+      </div>
+      <div class="metric-group">
+        <div class="group-title">Growth</div>
+        ${metricRow('Revenue Growth YoY', fmtPct(grow.revenue_growth_yoy))}
+        ${metricRow('EPS Growth YoY', fmtPct(grow.eps_growth_yoy))}
+        ${metricRow('Profit Margin', misc.profit_margin != null ? fmtPct(misc.profit_margin * 100) : '<span class="na">N/A</span>')}
+        ${metricRow('EPS Beat Rate', earn.beat_rate != null ? fmt(earn.beat_rate, 1, '%') : '<span class="na">N/A</span>')}
+        ${metricRow('Beta', fmt(misc.beta))}
+      </div>
+      <div class="metric-group">
+        <div class="group-title">Financial Health</div>
+        ${metricRow('Debt / Equity', fmt(health.debt_to_equity))}
+        ${metricRow('Current Ratio', fmt(health.current_ratio))}
+        ${metricRow('Interest Coverage', fmt(health.interest_coverage))}
+        ${metricRow('Short Float', misc.short_float != null ? fmt(misc.short_float, 2, '%') : '<span class="na">N/A</span>')}
+        ${metricRow('Insider Own', fv.insider_ownership != null ? fmt(fv.insider_ownership, 2, '%') : '<span class="na">N/A</span>')}
+      </div>
+      <div class="metric-group">
+        <div class="group-title">Technicals</div>
+        ${metricRow('RSI (14)', rsiChip(tech.rsi))}
+        ${metricRow('vs MA50', fmtPct(tech.price_vs_ma50_pct))}
+        ${metricRow('vs MA200', fmtPct(tech.price_vs_ma200_pct))}
+        ${metricRow('52w High', tech.week52_high != null ? `$${(+tech.week52_high).toFixed(2)}` : '<span class="na">N/A</span>')}
+        ${metricRow('52w Low', tech.week52_low != null ? `$${(+tech.week52_low).toFixed(2)}` : '<span class="na">N/A</span>')}
+        ${metricRow('From 52w High', fmtPct(tech.pct_from_52w_high))}
+      </div>
+      <div class="metric-group">
+        <div class="group-title">Sentiment</div>
+        ${metricRow('News Sentiment', sentimentChip(sent.label, sent.score))}
+        ${metricRow('Analyst Consensus', consensusChip(misc.analyst_consensus || fv.analyst_consensus))}
+        ${metricRow('Target Price', fv.target_price != null ? `$${(+fv.target_price).toFixed(2)}` : '<span class="na">N/A</span>')}
+        ${metricRow('Upside to Target', fmtPct(fv.upside_to_target))}
+        ${metricRow('Earnings Date', fv.earnings_date || '<span class="na">N/A</span>')}
+      </div>
+      <div class="metric-group">
+        <div class="group-title">Risk Breakdown</div>
+        ${Object.entries(risk.breakdown || {}).map(([k, v]) => riskBreakdownRow(k, v)).join('')}
+        <div class="risk-total-row">
+          <span>Total</span>
+          <span class="risk-score-inline risk-${risk.color}">${risk.score}/100</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Technicals charts -->
+    <div class="section-title">RSI &amp; MACD</div>
+    <div id="chart-tech-${s.ticker}" class="chart-box"></div>
+
+    <!-- Bollinger Bands -->
+    <div class="section-title">Bollinger Bands</div>
+    <div id="chart-bb-${s.ticker}" class="chart-box"></div>
+
+    <!-- Financials charts -->
+    <div class="section-title">Revenue &amp; Free Cash Flow</div>
+    <div id="chart-fin-${s.ticker}" class="chart-box chart-box-sm"></div>
+
+    ${earn.quarters && earn.quarters.length ? `
+    <div class="section-title">Earnings History (EPS)</div>
+    <div id="chart-earn-${s.ticker}" class="chart-box chart-box-sm"></div>
+    ` : ''}
+
+    ${sent.articles && sent.articles.length ? `
+    <div class="section-title">Recent News</div>
+    <div class="news-list">${sent.articles.slice(0, 5).map(newsItem).join('')}</div>
+    ` : ''}
+    `;
+  }
+
+  function metricRow(label, value) {
+    return `<div class="metric-row"><span class="metric-label">${label}</span><span class="metric-val">${value}</span></div>`;
+  }
+
+  function rsiChip(rsi) {
+    if (rsi == null) return '<span class="na">N/A</span>';
+    const cls = rsi > 70 ? 'chip-red' : rsi < 30 ? 'chip-green' : 'chip-neutral';
+    return `<span class="mini-chip ${cls}">${(+rsi).toFixed(1)}</span>`;
+  }
+
+  function sentimentChip(label, score) {
+    if (!label || label === 'N/A') return '<span class="na">N/A</span>';
+    const cls = label.includes('Bullish') ? 'chip-green' : label.includes('Bearish') ? 'chip-red' : 'chip-neutral';
+    const s = score != null ? ` (${(+score).toFixed(3)})` : '';
+    return `<span class="mini-chip ${cls}">${label}${s}</span>`;
+  }
+
+  function consensusChip(c) {
+    if (!c) return '<span class="na">N/A</span>';
+    const cls = ['STRONG BUY','BUY'].includes(c) ? 'chip-green'
+              : ['SELL','STRONG SELL'].includes(c) ? 'chip-red' : 'chip-neutral';
+    return `<span class="mini-chip ${cls}">${c}</span>`;
+  }
+
+  function riskBreakdownRow(key, val) {
+    const label = key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+    const pct = Math.round(val / 20 * 100);
+    return `
+    <div class="risk-breakdown-row">
+      <span class="rb-label">${label}</span>
+      <div class="rb-bar-wrap"><div class="rb-bar" style="width:${pct}%"></div></div>
+      <span class="rb-val">${val}/20</span>
+    </div>`;
+  }
+
+  function newsItem(a) {
+    const s = (a.sentiment || '').replace(/_/g, ' ');
+    const cls = s === 'Bullish' || s === 'Somewhat Bullish' ? 'news-bull'
+               : s === 'Bearish' || s === 'Somewhat Bearish' ? 'news-bear' : '';
+    return `<a class="news-item ${cls}" href="${a.url}" target="_blank" rel="noopener">
+      <div class="news-title">${a.title}</div>
+      <div class="news-meta">${a.source} · ${a.time} · <em>${a.sentiment || ''}</em></div>
+    </a>`;
+  }
+
+  // ──────────────────────────────────────────────
+  //  Plotly charts
+  // ──────────────────────────────────────────────
+  const PLOT_BG = '#0f1117';
+  const PAPER_BG = '#0f1117';
+  const GRID_COLOR = '#1e2130';
+  const TEXT_COLOR = '#a0aec0';
+  const baseLayout = extra => ({
+    paper_bgcolor: PAPER_BG,
+    plot_bgcolor: PLOT_BG,
+    font: { color: TEXT_COLOR, family: 'Inter, system-ui, sans-serif', size: 11 },
+    margin: { l: 50, r: 20, t: 20, b: 40 },
+    xaxis: { gridcolor: GRID_COLOR, linecolor: GRID_COLOR, tickfont: { size: 10 } },
+    yaxis: { gridcolor: GRID_COLOR, linecolor: GRID_COLOR, tickfont: { size: 10 } },
+    legend: { bgcolor: 'rgba(0,0,0,0)', font: { size: 10 } },
+    ...extra,
+  });
+
+  const plotCfg = { displayModeBar: false, responsive: true };
+
+  function renderCharts(s) {
+    const charts = s.charts || {};
+    const ticker = s.ticker;
+
+    // Candlestick + MA + Volume subplot
+    const candle = charts.candle;
+    if (candle && candle.dates && candle.dates.length) {
+      const candleTrace = {
+        type: 'candlestick',
+        x: candle.dates, open: candle.open, high: candle.high,
+        low: candle.low, close: candle.close,
+        name: ticker,
+        increasing: { line: { color: '#48bb78' }, fillcolor: '#48bb78' },
+        decreasing: { line: { color: '#fc4f4f' }, fillcolor: '#fc4f4f' },
+        xaxis: 'x', yaxis: 'y',
+      };
+      const traces = [candleTrace];
+      if (charts.ma50_series) traces.push({
+        type: 'scatter', x: candle.dates, y: charts.ma50_series,
+        name: 'MA50', line: { color: '#f6c90e', width: 1.2 }, mode: 'lines',
+        xaxis: 'x', yaxis: 'y',
+      });
+      if (charts.ma200_series) traces.push({
+        type: 'scatter', x: candle.dates, y: charts.ma200_series,
+        name: 'MA200', line: { color: '#9b5de5', width: 1.2 }, mode: 'lines',
+        xaxis: 'x', yaxis: 'y',
+      });
+      if (candle.volume) traces.push({
+        type: 'bar', x: candle.dates, y: candle.volume,
+        name: 'Volume', marker: { color: 'rgba(99,179,237,0.25)' },
+        xaxis: 'x2', yaxis: 'y2',
+      });
+      const layout = baseLayout({
+        height: 420,
+        grid: { rows: 2, columns: 1, pattern: 'independent', roworder: 'top to bottom' },
+        xaxis:  { ...baseLayout({}).xaxis, rangeslider: { visible: false }, type: 'category',
+                  tickmode: 'auto', nticks: 8, domain: [0, 1], anchor: 'y', showticklabels: false },
+        xaxis2: { ...baseLayout({}).xaxis, type: 'category', tickmode: 'auto', nticks: 8,
+                  domain: [0, 1], anchor: 'y2' },
+        yaxis:  { ...baseLayout({}).yaxis, title: 'Price (USD)', domain: [0.25, 1] },
+        yaxis2: { ...baseLayout({}).yaxis, title: 'Volume', domain: [0, 0.21] },
+      });
+      Plotly.newPlot(`chart-candle-${ticker}`, traces, layout, plotCfg);
+    }
+
+    // RSI + MACD (2 subplots)
+    const dates = candle?.dates || [];
+    if (charts.rsi_series && dates.length) {
+      const traces2 = [
+        {
+          type: 'scatter', x: dates, y: charts.rsi_series,
+          name: 'RSI', line: { color: '#63b3ed', width: 1.5 },
+          xaxis: 'x', yaxis: 'y',
+        },
+        {
+          type: 'scatter', x: [dates[0], dates[dates.length-1]], y: [70, 70],
+          name: 'Overbought', line: { color: '#fc4f4f', dash: 'dot', width: 1 },
+          mode: 'lines', showlegend: false, xaxis: 'x', yaxis: 'y',
+        },
+        {
+          type: 'scatter', x: [dates[0], dates[dates.length-1]], y: [30, 30],
+          name: 'Oversold', line: { color: '#48bb78', dash: 'dot', width: 1 },
+          mode: 'lines', showlegend: false, xaxis: 'x', yaxis: 'y',
+        },
+        {
+          type: 'scatter', x: dates, y: charts.macd_series,
+          name: 'MACD', line: { color: '#63b3ed', width: 1.2 },
+          xaxis: 'x2', yaxis: 'y2',
+        },
+        {
+          type: 'scatter', x: dates, y: charts.signal_series,
+          name: 'Signal', line: { color: '#f6a623', width: 1.2 },
+          xaxis: 'x2', yaxis: 'y2',
+        },
+        {
+          type: 'bar', x: dates, y: charts.hist_series,
+          name: 'Histogram',
+          marker: { color: charts.hist_series?.map(v => (v || 0) >= 0 ? '#48bb78' : '#fc4f4f') },
+          xaxis: 'x2', yaxis: 'y2',
+        },
+      ];
+      const layout2 = {
+        ...baseLayout({}),
+        height: 320,
+        grid: { rows: 2, columns: 1, pattern: 'independent', roworder: 'top to bottom' },
+        xaxis:  { ...baseLayout({}).xaxis, anchor: 'y',  domain: [0, 1], showticklabels: false, type: 'category' },
+        xaxis2: { ...baseLayout({}).xaxis, anchor: 'y2', domain: [0, 1], type: 'category', tickmode: 'auto', nticks: 6 },
+        yaxis:  { ...baseLayout({}).yaxis, domain: [0.5, 1], title: 'RSI', range: [0, 100] },
+        yaxis2: { ...baseLayout({}).yaxis, domain: [0, 0.46], title: 'MACD' },
+      };
+      Plotly.newPlot(`chart-tech-${ticker}`, traces2, layout2, plotCfg);
+    }
+
+    // Bollinger Bands
+    if (charts.bb_upper && dates.length) {
+      const priceClose = candle?.close || [];
+      const bbTraces = [
+        {
+          type: 'scatter', x: dates, y: charts.bb_upper,
+          name: 'BB Upper', line: { color: '#9b5de5', width: 1, dash: 'dot' }, mode: 'lines',
+        },
+        {
+          type: 'scatter', x: dates, y: charts.bb_mid,
+          name: 'BB Mid', line: { color: '#a0aec0', width: 1 }, mode: 'lines',
+        },
+        {
+          type: 'scatter', x: dates, y: charts.bb_lower,
+          name: 'BB Lower', line: { color: '#9b5de5', width: 1, dash: 'dot' }, mode: 'lines',
+          fill: 'tonexty', fillcolor: 'rgba(155,93,229,0.06)',
+        },
+        {
+          type: 'scatter', x: dates, y: priceClose,
+          name: 'Close', line: { color: '#63b3ed', width: 1.5 }, mode: 'lines',
+        },
+      ];
+      const bbLayout = baseLayout({ height: 260,
+        xaxis: { ...baseLayout({}).xaxis, type: 'category', tickmode: 'auto', nticks: 8 },
+        yaxis: { ...baseLayout({}).yaxis, title: 'Price (USD)' },
+      });
+      Plotly.newPlot(`chart-bb-${ticker}`, bbTraces, bbLayout, plotCfg);
+    }
+
+    // Revenue & FCF bar chart
+    const revData = charts.rev_chart || [];
+    const fcfData = charts.fcf_trend || [];
+    if (revData.length || fcfData.length) {
+      const finTraces = [];
+      if (revData.length) {
+        finTraces.push({
+          type: 'bar', name: 'Revenue ($B)',
+          x: revData.map(d => d.year), y: revData.map(d => d.revenue),
+          marker: { color: '#4299e1' }, yaxis: 'y',
+        });
+      }
+      if (fcfData.length) {
+        finTraces.push({
+          type: 'bar', name: 'FCF ($B)',
+          x: fcfData.map(d => d.year), y: fcfData.map(d => d.fcf),
+          marker: { color: '#48bb78' }, yaxis: 'y',
+        });
+      }
+      const finLayout = baseLayout({
+        height: 220, barmode: 'group',
+        yaxis: { ...baseLayout({}).yaxis, title: '$B' },
+      });
+      Plotly.newPlot(`chart-fin-${ticker}`, finTraces, finLayout, plotCfg);
+    }
+
+    // Earnings EPS
+    const quarters = charts.earnings || [];
+    if (quarters.length && document.getElementById(`chart-earn-${ticker}`)) {
+      const eDates = quarters.map(q => q.date);
+      const earnTraces = [
+        {
+          type: 'bar', name: 'Reported EPS',
+          x: eDates, y: quarters.map(q => q.reported),
+          marker: { color: quarters.map(q => (q.reported || 0) >= (q.estimated || 0) ? '#48bb78' : '#fc4f4f') },
+        },
+        {
+          type: 'scatter', name: 'Estimated EPS',
+          x: eDates, y: quarters.map(q => q.estimated),
+          mode: 'lines+markers', line: { color: '#f6a623', dash: 'dot', width: 1.5 },
+          marker: { size: 5 },
+        },
+      ];
+      const earnLayout = baseLayout({
+        height: 220,
+        yaxis: { ...baseLayout({}).yaxis, title: 'EPS ($)' },
+      });
+      Plotly.newPlot(`chart-earn-${ticker}`, earnTraces, earnLayout, plotCfg);
+    }
+  }
+  </script>
+</body>
+</html>
